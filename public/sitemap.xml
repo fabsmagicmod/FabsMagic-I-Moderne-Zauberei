@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://ais-pre-2u5jhpjlt6pyqupwfqwzzo-831213278617.europe-west2.run.app/</loc>
+    <lastmod>2026-12-02</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://ais-pre-2u5jhpjlt6pyqupwfqwzzo-831213278617.europe-west2.run.app/assets/aistudio/Bild_02.12.26_um_16.27_3f5d4d8b.jpeg</image:loc>
+      <image:title>FabsMagic – Fabian Stucky auf der Bühne</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://ais-pre-2u5jhpjlt6pyqupwfqwzzo-831213278617.europe-west2.run.app/icon-512.png</image:loc>
+      <image:title>FabsMagic Logo</image:title>
+    </image:image>
+  </url>
+</urlset>
