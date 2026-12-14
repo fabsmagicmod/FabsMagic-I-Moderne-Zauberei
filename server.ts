@@ -214,6 +214,30 @@ with zipfile.ZipFile('${zipPath}', 'w', zipfile.ZIP_DEFLATED) as zf:
     res.download(filePath, 'fabsmagic-instagram-beitrag-quadrat.png');
   });
 
+  app.get('/api/fabsmagic-instagram-vorhang-story.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-vorhang-story.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-vorhang-story.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-instagram-vorhang-story.png');
+  });
+
+  app.get('/api/fabsmagic-instagram-vorhang-quadrat.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-vorhang-quadrat.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-vorhang-quadrat.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-instagram-vorhang-quadrat.png');
+  });
+
   app.get('/api/fm-studio-logo.png', (_req, res) => {
     const publicFile = path.resolve(process.cwd(), 'public', 'fm-studio-logo-blau.png');
     const distFile = path.resolve(process.cwd(), 'dist', 'fm-studio-logo-blau.png');
