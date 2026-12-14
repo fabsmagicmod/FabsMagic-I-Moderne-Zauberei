@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "Show": {
+      "title": "Show",
+      "description": "Public live show / Termin entry displayed on the Termine page.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Show title"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Formatted show date (e.g. 15. Nov 2026)"
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Show time (e.g. 20:00 Uhr)"
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Venue / city"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Tickets verfügbar", "Wenige Tickets", "Ausverkauft", "Freier Eintritt"],
+          "description": "Ticket availability status"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Show details and description"
+        },
+        "ticketUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional ticket booking URL"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["title", "date", "time", "location", "status", "description", "ticketUrl", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer review displayed on the website.",
+      "type": "object",
+      "properties": {
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Reviewer name"
+        },
+        "occasion": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Event occasion"
+        },
+        "rating": {
+          "type": "number",
+          "description": "Star rating from 1 to 5"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Review quote"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Display month/year"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["author", "occasion", "rating", "text", "date", "updatedAt"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "YouTube video entry displayed in Impressionen.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Video title"
+        },
+        "youtubeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "YouTube video ID"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Short video description"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["title", "youtubeId", "description", "updatedAt"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Website configuration, navigation texts, menu images, programs, and bio content.",
+      "type": "object",
+      "properties": {
+        "siteSettings": {
+          "type": "object",
+          "description": "SEO & site settings"
+        },
+        "customTexts": {
+          "type": "object",
+          "description": "Section titles, labels, and descriptions"
+        },
+        "customMenuImages": {
+          "type": "object",
+          "description": "Custom section image URLs"
+        },
+        "grossIllusionContent": {
+          "type": "object",
+          "description": "Großillusionsshow copy"
+        },
+        "bioContent": {
+          "type": "object",
+          "description": "Biography copy"
+        },
+        "programsList": {
+          "type": "array",
+          "description": "Show repertoire programs"
+        },
+        "showsInitialized": {
+          "type": "boolean",
+          "description": "Indicates shows collection has been persisted by admin"
+        },
+        "reviewsInitialized": {
+          "type": "boolean",
+          "description": "Indicates reviews collection has been persisted by admin"
+        },
+        "videosInitialized": {
+          "type": "boolean",
+          "description": "Indicates videos collection has been persisted by admin"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["showsInitialized", "updatedAt"]
+    },
+    "Inquiry": {
+      "title": "Inquiry",
+      "description": "Private customer booking inquiry containing PII, restricted to admin.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 3000
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 60
+        }
+      },
+      "required": ["name", "email", "phone", "date", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/shows/{showId}": {
+      "schema": {
+        "$ref": "#/entities/Show"
+      },
+      "description": "Public show dates and ticket details editable only by admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": {
+        "$ref": "#/entities/Review"
+      },
+      "description": "Public customer reviews editable only by admin."
+    },
+    "/videos/{videoId}": {
+      "schema": {
+        "$ref": "#/entities/Video"
+      },
+      "description": "Public YouTube videos editable only by admin."
+    },
+    "/site_content/{docId}": {
+      "schema": {
+        "$ref": "#/entities/SiteContent"
+      },
+      "description": "Global website texts, images, programs, bio, and settings editable only by admin."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": {
+        "$ref": "#/entities/Inquiry"
+      },
+      "description": "Private contact inquiries restricted strictly to admin."
+    }
+  }
+}

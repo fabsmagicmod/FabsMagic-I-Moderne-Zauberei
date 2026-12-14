@@ -1,5 +1,4 @@
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import dotenv from 'dotenv';
 import path from 'path';
 import fs from 'fs';
@@ -171,6 +170,94 @@ with zipfile.ZipFile('${zipPath}', 'w', zipfile.ZIP_DEFLATED) as zf:
     }
   });
 
+  app.get('/api/fabsmagic-hintergrund-querformat.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-hintergrund-querformat.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-hintergrund-querformat.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fabsmagic-hintergrund-querformat.png');
+  });
+
+  app.get('/api/fabsmagic-instagram-story.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-story.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-story.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fabsmagic-instagram-story.png');
+  });
+
+  app.get('/api/fabsmagic-instagram-werbung.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-werbung.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-werbung.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fabsmagic-instagram-werbung.png');
+  });
+
+  app.get('/api/fabsmagic-instagram-beitrag-quadrat.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-beitrag-quadrat.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-beitrag-quadrat.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fabsmagic-instagram-beitrag-quadrat.png');
+  });
+
+  app.get('/api/fm-studio-logo.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fm-studio-logo-blau.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fm-studio-logo-blau.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fm-studio-logo-blau.png');
+  });
+
+  app.get('/api/fm-studio-logo-blau.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fm-studio-logo-blau.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fm-studio-logo-blau.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fm-studio-logo-blau.png');
+  });
+
+  app.get('/api/fm-studio-logo-weiss-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fm-studio-logo-weiss-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fm-studio-logo-weiss-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fm-studio-logo-weiss-transparent.png');
+  });
+
+  app.get('/api/fm-studio-logo-schwarz-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fm-studio-logo-schwarz-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fm-studio-logo-schwarz-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.download(filePath, 'fm-studio-logo-schwarz-transparent.png');
+  });
+
   app.use((req, res, next) => {
     if (!req.path.startsWith('/api/')) {
       res.setHeader('X-Robots-Tag', 'index, follow');
@@ -187,9 +274,24 @@ with zipfile.ZipFile('${zipPath}', 'w', zipfile.ZIP_DEFLATED) as zf:
       res.sendFile(path.join(distPath, 'index.html'));
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: false, ws: false },
       appType: 'spa',
+      plugins: [
+        {
+          name: 'disable-vite-client-ws',
+          enforce: 'post',
+          transform(code: string, id: string) {
+            if (id.includes('vite/dist/client/client.mjs')) {
+              return code.replace(
+                'transport.connect(createHMRHandler(handleMessage));',
+                '/* HMR disabled: WebSocket connect skipped */'
+              );
+            }
+          },
+        },
+      ],
     });
     app.use(vite.middlewares);
   }

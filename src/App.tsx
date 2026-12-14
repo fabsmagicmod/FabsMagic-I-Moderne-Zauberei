@@ -6,6 +6,28 @@ import {
   Flame, ShieldCheck, Heart, Building2, PartyPopper, Gift, Snowflake, Compass, Eye,
   Video, Image as ImageIcon, ChevronDown, ChevronUp, Plus, Trash2, Clock
 } from 'lucide-react';
+import { onAuthStateChanged, sendEmailVerification, signInWithEmailAndPassword, signOut, type User } from '@firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  writeBatch,
+} from '@firebase/firestore';
+import {
+  ADMIN_EMAIL,
+  OperationType,
+  VALID_SHOW_STATUSES,
+  YOUTUBE_ID_REGEX,
+  auth,
+  db,
+  handleFirestoreError,
+  sanitizeUrl,
+} from './firebase';
 
 const LOGO_SRC = '/assets/aistudio/FabsMagic_Logo_NEU_SCHWARZ-removebg-preview1_b113c59e.png';
 
@@ -167,6 +189,8 @@ export default function App() {
   const [programFilter, setProgramFilter] = useState<'alle' | 'kinder' | 'familien' | 'erwachsene' | 'galashows'>('alle');
   
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuTop, setMobileMenuTop] = useState(64);
+  const headerRef = useRef<HTMLElement | null>(null);
   const [impressionDropdownOpen, setImpressionDropdownOpen] = useState(false);
   const [aboutDropdownOpen, setAboutDropdownOpen] = useState(false);
 
@@ -208,17 +232,57 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const updateTop = () => {
+      if (headerRef.current) {
+        const rect = headerRef.current.getBoundingClientRect();
+        setMobileMenuTop(Math.max(48, Math.round(rect.bottom)));
+      }
+      if (window.innerWidth >= 1280) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    updateTop();
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+
+    window.addEventListener('resize', updateTop);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('resize', updateTop);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [showreelOpen, setShowreelOpen] = useState(false);
 
-  // Admin & Edit Mode state
-  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState<boolean>(() => {
-    return sessionStorage.getItem('fabsmagic_admin_logged') === 'true';
-  });
+  // Admin & Edit Mode state (Firebase Email/Password Auth)
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
   const [showAdminLoginModal, setShowAdminLoginModal] = useState(false);
-  const [adminPassword, setAdminPassword] = useState('');
-  const [adminLoginError, setAdminLoginError] = useState(false);
+  const [adminPasswordInput, setAdminPasswordInput] = useState('');
+  const [adminAuthLoading, setAdminAuthLoading] = useState(false);
+  const [adminLoginError, setAdminLoginError] = useState<string | null>(null);
   const [adminDashboardOpen, setAdminDashboardOpen] = useState(false);
+  const [showsInitializedInCloud, setShowsInitializedInCloud] = useState(false);
+  const [reviewsInitializedInCloud, setReviewsInitializedInCloud] = useState(false);
+  const [videosInitializedInCloud, setVideosInitializedInCloud] = useState(false);
+  const showsInitRef = useRef(false);
+  const reviewsInitRef = useRef(false);
+  const videosInitRef = useRef(false);
   const [footerModal, setFooterModal] = useState<'impressum' | 'datenschutz' | null>(null);
   const [cookieConsent, setCookieConsent] = useState<'unset' | 'necessary' | 'all'>(() => {
     const v2 = localStorage.getItem('fabsmagic_cookie_consent_v2');
@@ -345,6 +409,22 @@ export default function App() {
 
 
 
+  const parseShowDateValue = (dateStr: string) => {
+    const monthMap: Record<string, number> = {
+      Jan: 1, Feb: 2, Mär: 3, Mrz: 3, Apr: 4, Mai: 5, Jun: 6,
+      Jul: 7, Aug: 8, Sep: 9, Okt: 10, Nov: 11, Dez: 12,
+    };
+    const parts = (dateStr || '').replace(/\./g, ' ').trim().split(/\s+/);
+    if (parts.length >= 3) {
+      const day = parseInt(parts[0], 10) || 1;
+      const monthNumeric = parseInt(parts[1], 10);
+      const month = !Number.isNaN(monthNumeric) ? monthNumeric : (monthMap[parts[1]] || 1);
+      const year = parseInt(parts[2], 10) || 2026;
+      return new Date(year, month - 1, day).getTime();
+    }
+    return 0;
+  };
+
   interface ShowItem {
     id: string;
     title: string;
@@ -357,33 +437,27 @@ export default function App() {
   }
 
   const [termineList, setTermineList] = useState<ShowItem[]>(() => {
-    const monthMap: Record<string, number> = {
-      'Jan': 1, 'Feb': 2, 'Mär': 3, 'Apr': 4, 'Mai': 5, 'Jun': 6,
-      'Jul': 7, 'Aug': 8, 'Sep': 9, 'Okt': 10, 'Nov': 11, 'Dez': 12
-    };
-    const parseShowDate = (dateStr: string) => {
-      const parts = dateStr.replace('.', '').split(' ');
-      if (parts.length >= 3) {
-        const day = parseInt(parts[0]) || 1;
-        const month = monthMap[parts[1]] || 1;
-        const year = parseInt(parts[2]) || 2026;
-        return new Date(year, month - 1, day).getTime();
-      }
-      return 0;
-    };
+    const legacyDummyKeys = new Set([
+      '1|Gala der Illusionen – Jubiläumsshow|15. Nov 2026',
+      '2|Magie & Mentalismus im Advent|02. Dez 2026',
+      '3|Geheimnisse der Wahrnehmung – Live Tour|14. Jan 2027',
+    ]);
     let list: ShowItem[] = [];
     const saved = localStorage.getItem('fabsmagic_termine_list');
     if (saved) {
-      try { list = JSON.parse(saved); } catch (e) {}
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          list = parsed.filter(
+            (item) => !legacyDummyKeys.has(`${item?.id}|${item?.title}|${item?.date}`)
+          );
+          if (list.length !== parsed.length) {
+            localStorage.setItem('fabsmagic_termine_list', JSON.stringify(list));
+          }
+        }
+      } catch (e) {}
     }
-    if (!list || list.length === 0) {
-      list = [
-        { id: '1', title: 'Gala der Illusionen – Jubiläumsshow', date: '15. Nov 2026', time: '20:00 Uhr', location: 'Kulturpalast München', status: 'Wenige Tickets', description: 'Erleben Sie die große Jubiläumsshow mit atemberaubenden Großillusionen, emotionaler Mentalmagie und unvergesslichen Momenten live auf der Bühne.', ticketUrl: '' },
-        { id: '2', title: 'Magie & Mentalismus im Advent', date: '02. Dez 2026', time: '19:30 Uhr', location: 'Stadthalle Stuttgart', status: 'Tickets verfügbar', description: 'Eine besinnliche und zugleich geheimnisvolle Weihnachtsshow für die ganze Familie mit exklusiven Mentalmagie-Experimenten.', ticketUrl: '' },
-        { id: '3', title: 'Geheimnisse der Wahrnehmung – Live Tour', date: '14. Jan 2027', time: '20:00 Uhr', location: 'Gewandhaus Leipzig', status: 'Freier Eintritt', description: 'Ein faszinierender Blick hinter die Kulissen der menschlichen Wahrnehmung. Freier Eintritt, um Anmeldung wird gebeten.', ticketUrl: '' },
-      ];
-    }
-    return list.sort((a, b) => parseShowDate(a.date) - parseShowDate(b.date));
+    return list.sort((a, b) => parseShowDateValue(a.date) - parseShowDateValue(b.date));
   });
 
   const [selectedShowDetails, setSelectedShowDetails] = useState<ShowItem | null>(null);
@@ -401,8 +475,12 @@ export default function App() {
       kontakt: { label: 'Kontakt', title: 'Kontakt & Showanfragen', subtitle: 'Unverbindlich anfragen', desc: 'Buchen Sie FabsMagic für Ihr unvergessliches Event.' },
       termine: { label: 'Termine', title: 'Termine & Live-Shows', subtitle: 'Live on Stage', desc: 'Öffentliche Auftritte und Live-Shows von FabsMagic.' }
     };
-    localStorage.removeItem('fabsmagic_custom_texts');
-    localStorage.removeItem('fabsmagic_termine_list');
+    const saved = localStorage.getItem('fabsmagic_custom_texts');
+    if (saved) {
+      try {
+        return { ...defaults, ...JSON.parse(saved) };
+      } catch {}
+    }
     return defaults;
   });
 
@@ -456,7 +534,17 @@ export default function App() {
     ];
   });
 
-  const [siteSettings, setSiteSettings] = useState(() => {
+  const [siteSettings, setSiteSettings] = useState<{
+    siteName: string;
+    seoTitle: string;
+    metaDescription: string;
+    maintenanceMode: boolean;
+    onlineStatus: boolean;
+    showTermineMenu: boolean;
+    streetAddress: string;
+    cityPostal: string;
+    taxNote: string;
+  }>(() => {
     const defaults = {
       siteName: 'FabsMagic – Zauberkünstler Deutschland & Illusionist',
       seoTitle: 'FabsMagic – Zauberkünstler Deutschland & Illusionist',
@@ -536,9 +624,241 @@ export default function App() {
   const [newReviewText, setNewReviewText] = useState('');
   const [editingReview, setEditingReview] = useState<ReviewItem | null>(null);
 
-  const handleAddReview = (e: React.FormEvent) => {
+  const cloudShowsDocsRef = useRef<ShowItem[] | null>(null);
+  const cloudReviewsDocsRef = useRef<ReviewItem[] | null>(null);
+  const cloudVideosDocsRef = useRef<VideoItem[] | null>(null);
+
+  const toValidDocId = (rawId: string) => {
+    const cleaned = (rawId || '').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+    return cleaned || Date.now().toString();
+  };
+
+  const extractYoutubeId = (raw: string) => {
+    const trimmed = (raw || '').trim();
+    if (YOUTUBE_ID_REGEX.test(trimmed)) return trimmed;
+    try {
+      const url = new URL(trimmed);
+      const vParam = url.searchParams.get('v');
+      if (vParam && YOUTUBE_ID_REGEX.test(vParam)) return vParam;
+      const seg = url.pathname.split('/').filter(Boolean).pop() || '';
+      if (YOUTUBE_ID_REGEX.test(seg)) return seg;
+    } catch {
+      // ignore non-URL inputs
+    }
+    return '';
+  };
+
+  const toShowDocPayload = (item: ShowItem) => {
+    const safeStatus = (VALID_SHOW_STATUSES as readonly string[]).includes(item.status)
+      ? item.status
+      : 'Tickets verfügbar';
+    return {
+      title: (item.title || 'Live-Show').trim().slice(0, 200),
+      date: (item.date || '').trim().slice(0, 60),
+      time: (item.time || '').trim().slice(0, 60),
+      location: (item.location || '').trim().slice(0, 200),
+      status: safeStatus,
+      description: (item.description || '').trim().slice(0, 2000),
+      ticketUrl: sanitizeUrl(item.ticketUrl || '').slice(0, 500),
+      updatedAt: serverTimestamp(),
+    };
+  };
+
+  const toReviewDocPayload = (item: ReviewItem) => ({
+    author: (item.author || 'Kunde').trim().slice(0, 120),
+    occasion: (item.occasion || '').trim().slice(0, 120),
+    rating: Math.min(5, Math.max(1, Math.round(Number(item.rating) || 5))),
+    text: (item.text || '').trim().slice(0, 2000),
+    date: (item.date || '').trim().slice(0, 60),
+    updatedAt: serverTimestamp(),
+  });
+
+  const toVideoDocPayload = (item: VideoItem) => ({
+    title: (item.title || 'Video').trim().slice(0, 200),
+    youtubeId: extractYoutubeId(item.youtubeId) || 'UqPFrq-hhvo',
+    description: (item.description || '').trim().slice(0, 1000),
+    updatedAt: serverTimestamp(),
+  });
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      const isAuthorized =
+        Boolean(user) &&
+        user!.emailVerified === true &&
+        (user!.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase();
+      setIsAdminLoggedIn(isAuthorized);
+      if (!isAuthorized) {
+        setAdminDashboardOpen(false);
+      }
+      setAuthReady(true);
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const unsubSiteContent = onSnapshot(
+      doc(db, 'site_content', 'main'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (typeof data.showsInitialized === 'boolean') {
+          showsInitRef.current = data.showsInitialized;
+          setShowsInitializedInCloud(data.showsInitialized);
+          if (data.showsInitialized && cloudShowsDocsRef.current !== null) {
+            setTermineList(cloudShowsDocsRef.current);
+          }
+        }
+        if (typeof data.reviewsInitialized === 'boolean') {
+          reviewsInitRef.current = data.reviewsInitialized;
+          setReviewsInitializedInCloud(data.reviewsInitialized);
+          if (data.reviewsInitialized && cloudReviewsDocsRef.current !== null) {
+            setReviewsList(cloudReviewsDocsRef.current);
+          }
+        }
+        if (typeof data.videosInitialized === 'boolean') {
+          videosInitRef.current = data.videosInitialized;
+          setVideosInitializedInCloud(data.videosInitialized);
+          if (data.videosInitialized && cloudVideosDocsRef.current !== null) {
+            setVideosList(cloudVideosDocsRef.current);
+          }
+        }
+        if (data.siteSettings && typeof data.siteSettings === 'object') {
+          setSiteSettings((prev) => ({ ...prev, ...data.siteSettings }));
+        }
+        if (data.customTexts && typeof data.customTexts === 'object') {
+          setCustomTexts((prev) => ({ ...prev, ...data.customTexts }));
+        }
+        if (data.customMenuImages && typeof data.customMenuImages === 'object') {
+          setCustomMenuImages((prev) => ({ ...prev, ...data.customMenuImages }));
+        }
+        if (data.grossIllusionContent && typeof data.grossIllusionContent === 'object') {
+          setGrossIllusionContent((prev) => ({ ...prev, ...data.grossIllusionContent }));
+        }
+        if (data.bioContent && typeof data.bioContent === 'object') {
+          setBioContent((prev) => ({ ...prev, ...data.bioContent }));
+        }
+        if (Array.isArray(data.programsList) && data.programsList.length > 0) {
+          setProgramsList(data.programsList as ProgramItem[]);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, 'site_content/main');
+      }
+    );
+
+    const unsubShows = onSnapshot(
+      query(collection(db, 'shows'), limit(50)),
+      (snap) => {
+        const items: ShowItem[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              title: String(data.title || ''),
+              date: String(data.date || ''),
+              time: String(data.time || ''),
+              location: String(data.location || ''),
+              status: String(data.status || 'Tickets verfügbar'),
+              description: String(data.description || ''),
+              ticketUrl: String(data.ticketUrl || ''),
+            };
+          })
+          .sort((a, b) => parseShowDateValue(a.date) - parseShowDateValue(b.date));
+        cloudShowsDocsRef.current = items;
+        if (items.length > 0 || showsInitRef.current) {
+          setTermineList(items);
+          localStorage.setItem('fabsmagic_termine_list', JSON.stringify(items));
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'shows');
+      }
+    );
+
+    const unsubReviews = onSnapshot(
+      query(collection(db, 'reviews'), limit(50)),
+      (snap) => {
+        const items: ReviewItem[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            author: String(data.author || ''),
+            occasion: String(data.occasion || ''),
+            rating: typeof data.rating === 'number' ? data.rating : 5,
+            text: String(data.text || ''),
+            date: String(data.date || ''),
+          };
+        });
+        cloudReviewsDocsRef.current = items;
+        if (items.length > 0 || reviewsInitRef.current) {
+          setReviewsList(items);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'reviews');
+      }
+    );
+
+    const unsubVideos = onSnapshot(
+      query(collection(db, 'videos'), limit(50)),
+      (snap) => {
+        const items: VideoItem[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            title: String(data.title || ''),
+            youtubeId: String(data.youtubeId || ''),
+            description: String(data.description || ''),
+          };
+        });
+        cloudVideosDocsRef.current = items;
+        if (items.length > 0 || videosInitRef.current) {
+          setVideosList(items);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'videos');
+      }
+    );
+
+    return () => {
+      unsubSiteContent();
+      unsubShows();
+      unsubReviews();
+      unsubVideos();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !isAdminLoggedIn) return;
+    const unsubInquiries = onSnapshot(
+      query(collection(db, 'inquiries'), limit(50)),
+      (snap) => {
+        const items: InquiryItem[] = snap.docs.map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            name: String(data.name || ''),
+            email: String(data.email || ''),
+            phone: String(data.phone || ''),
+            date: String(data.date || ''),
+            message: String(data.message || ''),
+            createdAt: String(data.createdAt || ''),
+          };
+        });
+        setInquiriesList(items);
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'inquiries');
+      }
+    );
+    return () => unsubInquiries();
+  }, [authReady, isAdminLoggedIn]);
+
+  const handleAddReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newReviewAuthor.trim() || !newReviewText.trim()) return;
+    if (!isAdminLoggedIn || !newReviewAuthor.trim() || !newReviewText.trim()) return;
     const newItem: ReviewItem = {
       id: Date.now().toString(),
       author: newReviewAuthor.trim(),
@@ -548,31 +868,120 @@ export default function App() {
       date: newReviewDate.trim() || new Date().toLocaleDateString('de-DE', { month: 'short', year: 'numeric' })
     };
     const updated = [newItem, ...reviewsList];
-    setReviewsList(updated);
-    localStorage.setItem('fabsmagic_reviews_list', JSON.stringify(updated));
-    setNewReviewAuthor('');
-    setNewReviewOccasion('');
-    setNewReviewRating(5);
-    setNewReviewDate('');
-    setNewReviewText('');
+    try {
+      if (!reviewsInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((rev) => {
+          batch.set(doc(db, 'reviews', toValidDocId(rev.id)), toReviewDocPayload(rev));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: showsInitRef.current,
+          reviewsInitialized: true,
+          videosInitialized: videosInitRef.current,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        reviewsInitRef.current = true;
+        setReviewsInitializedInCloud(true);
+      } else {
+        await setDoc(doc(db, 'reviews', toValidDocId(newItem.id)), toReviewDocPayload(newItem));
+      }
+      setReviewsList(updated);
+      localStorage.setItem('fabsmagic_reviews_list', JSON.stringify(updated));
+      setNewReviewAuthor('');
+      setNewReviewOccasion('');
+      setNewReviewRating(5);
+      setNewReviewDate('');
+      setNewReviewText('');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'reviews');
+    }
   };
 
-  const handleDeleteReview = (id: string) => {
+  const handleDeleteReview = async (id: string) => {
+    if (!isAdminLoggedIn) return;
     const updated = reviewsList.filter(r => r.id !== id);
-    setReviewsList(updated);
-    localStorage.setItem('fabsmagic_reviews_list', JSON.stringify(updated));
+    try {
+      if (!reviewsInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((rev) => {
+          batch.set(doc(db, 'reviews', toValidDocId(rev.id)), toReviewDocPayload(rev));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: showsInitRef.current,
+          reviewsInitialized: true,
+          videosInitialized: videosInitRef.current,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        reviewsInitRef.current = true;
+        setReviewsInitializedInCloud(true);
+      } else {
+        await deleteDoc(doc(db, 'reviews', toValidDocId(id)));
+      }
+      setReviewsList(updated);
+      localStorage.setItem('fabsmagic_reviews_list', JSON.stringify(updated));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `reviews/${id}`);
+    }
   };
 
-  const handleSaveEditReview = (e: React.FormEvent) => {
+  const handleSaveEditReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingReview) return;
+    if (!isAdminLoggedIn || !editingReview) return;
     const updated = reviewsList.map(r => r.id === editingReview.id ? editingReview : r);
-    setReviewsList(updated);
-    localStorage.setItem('fabsmagic_reviews_list', JSON.stringify(updated));
-    setEditingReview(null);
+    try {
+      if (!reviewsInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((rev) => {
+          batch.set(doc(db, 'reviews', toValidDocId(rev.id)), toReviewDocPayload(rev));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: showsInitRef.current,
+          reviewsInitialized: true,
+          videosInitialized: videosInitRef.current,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        reviewsInitRef.current = true;
+        setReviewsInitializedInCloud(true);
+      } else {
+        await setDoc(doc(db, 'reviews', toValidDocId(editingReview.id)), toReviewDocPayload(editingReview));
+      }
+      setReviewsList(updated);
+      localStorage.setItem('fabsmagic_reviews_list', JSON.stringify(updated));
+      setEditingReview(null);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `reviews/${editingReview.id}`);
+    }
   };
 
-  const [grossIllusionContent, setGrossIllusionContent] = useState(() => {
+  const [grossIllusionContent, setGrossIllusionContent] = useState<{
+    para1: string;
+    bulletTitle: string;
+    bullet1: string;
+    bullet2: string;
+    bullet3: string;
+    para2: string;
+  }>(() => {
     const defaults = {
       para1: 'Mit der spektakulären Las-Vegas-Großillusionsshow bringt FabsMagic die Faszination der ganz großen Bühne direkt auf Ihr Event.',
       bulletTitle: 'Große Illusionen, wie man sie sonst nur aus dem Fernsehen oder von den großen Bühnen aus Amerika kennt:',
@@ -689,11 +1098,21 @@ export default function App() {
         audienceGroups: ['galashows'],
       },
     ];
-    localStorage.removeItem('fabsmagic_programs_list');
+    const saved = localStorage.getItem('fabsmagic_programs_list');
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      } catch {}
+    }
     return defaults;
   });
 
-  const [bioContent, setBioContent] = useState(() => {
+  const [bioContent, setBioContent] = useState<{
+    intro: string;
+    p1: string;
+    p2: string;
+  }>(() => {
     const defaults = {
       intro: 'Fabian Stucky, bekannt als FabsMagic, ist 20 Jahre alt und hat seine große Leidenschaft in der Welt der Magie gefunden.',
       p1: 'Schon im Kindergarten, als jedes Jahr ein Zauberer zu Gast war, wurde Fabian sofort in seinen Bann gezogen. Wenn ein Assistent gesucht wurde, meldete er sich augenblicklich und wusste, dass er auch Zauberer werden wollte. Die Begeisterung war so groß, dass sofort ein Zauberkasten besorgt wurde, aus dem er sich alles eigenständig beibrachte.',
@@ -736,27 +1155,84 @@ export default function App() {
   const [newVideoId, setNewVideoId] = useState('');
   const [newVideoDesc, setNewVideoDesc] = useState('');
 
-  const handleAddVideo = (e: React.FormEvent) => {
+  const handleAddVideo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newVideoTitle || !newVideoId) return;
+    if (!isAdminLoggedIn || !newVideoTitle || !newVideoId) return;
+    const parsedYtId = extractYoutubeId(newVideoId);
+    if (!parsedYtId) return;
     const newItem: VideoItem = {
       id: Date.now().toString(),
-      title: newVideoTitle,
-      youtubeId: newVideoId.trim(),
-      description: newVideoDesc || 'Live-Video von FabsMagic.'
+      title: newVideoTitle.trim(),
+      youtubeId: parsedYtId,
+      description: newVideoDesc.trim() || 'Live-Video von FabsMagic.'
     };
     const updated = [newItem, ...videosList];
-    setVideosList(updated);
-    localStorage.setItem('fabsmagic_videos_list', JSON.stringify(updated));
-    setNewVideoTitle('');
-    setNewVideoId('');
-    setNewVideoDesc('');
+    try {
+      if (!videosInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((vid) => {
+          batch.set(doc(db, 'videos', toValidDocId(vid.id)), toVideoDocPayload(vid));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: showsInitRef.current,
+          reviewsInitialized: reviewsInitRef.current,
+          videosInitialized: true,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        videosInitRef.current = true;
+        setVideosInitializedInCloud(true);
+      } else {
+        await setDoc(doc(db, 'videos', toValidDocId(newItem.id)), toVideoDocPayload(newItem));
+      }
+      setVideosList(updated);
+      localStorage.setItem('fabsmagic_videos_list', JSON.stringify(updated));
+      setNewVideoTitle('');
+      setNewVideoId('');
+      setNewVideoDesc('');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'videos');
+    }
   };
 
-  const handleDeleteVideo = (id: string) => {
+  const handleDeleteVideo = async (id: string) => {
+    if (!isAdminLoggedIn) return;
     const updated = videosList.filter(v => v.id !== id);
-    setVideosList(updated);
-    localStorage.setItem('fabsmagic_videos_list', JSON.stringify(updated));
+    try {
+      if (!videosInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((vid) => {
+          batch.set(doc(db, 'videos', toValidDocId(vid.id)), toVideoDocPayload(vid));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: showsInitRef.current,
+          reviewsInitialized: reviewsInitRef.current,
+          videosInitialized: true,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        videosInitRef.current = true;
+        setVideosInitializedInCloud(true);
+      } else {
+        await deleteDoc(doc(db, 'videos', toValidDocId(id)));
+      }
+      setVideosList(updated);
+      localStorage.setItem('fabsmagic_videos_list', JSON.stringify(updated));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `videos/${id}`);
+    }
   };
 
   const [newShowTitle, setNewShowTitle] = useState('');
@@ -768,74 +1244,169 @@ export default function App() {
   const [newShowTicketUrl, setNewShowTicketUrl] = useState('');
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
 
-  const handleDeleteInquiry = (id: string) => {
-    const updated = inquiriesList.filter(i => i.id !== id);
-    setInquiriesList(updated);
-    localStorage.setItem('fabsmagic_inquiries', JSON.stringify(updated));
-  };
-
-  const handleSaveSiteSettings = () => {
-    localStorage.setItem('fabsmagic_site_settings', JSON.stringify(siteSettings));
-    setSaveSuccessMsg('Einstellungen & SEO erfolgreich gespeichert!');
-    setTimeout(() => setSaveSuccessMsg(''), 4000);
-  };
-
-  const handleAdminLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (adminPassword === 'Fabian+107275') {
-      setIsAdminLoggedIn(true);
-      sessionStorage.setItem('fabsmagic_admin_logged', 'true');
-      setShowAdminLoginModal(false);
-      setAdminDashboardOpen(true);
-      setAdminPassword('');
-      setAdminLoginError(false);
-    } else {
-      setAdminLoginError(true);
+  const handleDeleteInquiry = async (id: string) => {
+    if (!isAdminLoggedIn) return;
+    try {
+      await deleteDoc(doc(db, 'inquiries', toValidDocId(id)));
+      const updated = inquiriesList.filter(i => i.id !== id);
+      setInquiriesList(updated);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `inquiries/${id}`);
     }
   };
 
-  const handleAdminLogout = () => {
+  const handleSaveSiteSettings = async () => {
+    if (!isAdminLoggedIn) return;
+    try {
+      await setDoc(doc(db, 'site_content', 'main'), {
+        siteSettings,
+        customTexts,
+        customMenuImages,
+        grossIllusionContent,
+        bioContent,
+        programsList,
+        showsInitialized: showsInitRef.current,
+        reviewsInitialized: reviewsInitRef.current,
+        videosInitialized: videosInitRef.current,
+        updatedAt: serverTimestamp(),
+      });
+      localStorage.setItem('fabsmagic_site_settings', JSON.stringify(siteSettings));
+      setSaveSuccessMsg('Einstellungen & SEO erfolgreich für alle Geräte veröffentlicht!');
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'site_content/main');
+    }
+  };
+
+  const handlePasswordAdminLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminPasswordInput.trim()) return;
+    setAdminAuthLoading(true);
+    setAdminLoginError(null);
+    try {
+      const cred = await signInWithEmailAndPassword(auth, ADMIN_EMAIL, adminPasswordInput);
+      const userEmail = (cred.user.email || '').toLowerCase();
+      if (userEmail !== ADMIN_EMAIL.toLowerCase()) {
+        await signOut(auth);
+        setAdminLoginError('Nicht autorisiertes Konto.');
+        return;
+      }
+      if (!cred.user.emailVerified) {
+        try {
+          await sendEmailVerification(cred.user);
+        } catch {
+          // ignore rate-limit if verification email was recently sent
+        }
+        await signOut(auth);
+        setAdminLoginError(`Bitte bestätige einmalig den Verifizierungslink in deinem Postfach (${ADMIN_EMAIL}) und melde dich danach erneut mit deinem Passwort an.`);
+        return;
+      }
+      setIsAdminLoggedIn(true);
+      setShowAdminLoginModal(false);
+      setAdminDashboardOpen(true);
+      setAdminPasswordInput('');
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/operation-not-allowed') {
+        setAdminLoginError(`Bitte aktiviere einmalig "E-Mail/Passwort" in der Firebase Console unter Authentication → Sign-in method und lege ${ADMIN_EMAIL} unter Users an.`);
+      } else if (code === 'auth/too-many-requests') {
+        setAdminLoginError('Zu viele Fehlversuche. Bitte warte kurz und versuche es erneut.');
+      } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setAdminLoginError('Falsches Passwort, Zugang verweigert.');
+      } else {
+        setAdminLoginError('Anmeldung fehlgeschlagen. Bitte erneut versuchen.');
+      }
+    } finally {
+      setAdminAuthLoading(false);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    await signOut(auth);
     setIsAdminLoggedIn(false);
-    sessionStorage.removeItem('fabsmagic_admin_logged');
     setAdminDashboardOpen(false);
   };
 
-  const handleAddTermin = (e: React.FormEvent) => {
+  const handleSyncCurrentTermineToCloud = async () => {
+    if (!isAdminLoggedIn) return;
+    try {
+      const batch = writeBatch(db);
+      termineList.forEach((show) => {
+        batch.set(doc(db, 'shows', toValidDocId(show.id)), toShowDocPayload(show));
+      });
+      batch.set(doc(db, 'site_content', 'main'), {
+        siteSettings,
+        customTexts,
+        customMenuImages,
+        grossIllusionContent,
+        bioContent,
+        programsList,
+        showsInitialized: true,
+        reviewsInitialized: reviewsInitRef.current,
+        videosInitialized: videosInitRef.current,
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+      showsInitRef.current = true;
+      setShowsInitializedInCloud(true);
+      setSaveSuccessMsg('Alle aktuellen Termine wurden unverändert für alle Geräte veröffentlicht!');
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'shows');
+    }
+  };
+
+  const handleAddTermin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newShowTitle || !newShowDate) return;
+    if (!isAdminLoggedIn || !newShowTitle || !newShowDate) return;
     const newItem: ShowItem = {
       id: Date.now().toString(),
-      title: newShowTitle,
-      date: newShowDate,
-      time: newShowTime || '20:00 Uhr',
-      location: newShowLocation || 'Deutschland',
+      title: newShowTitle.trim(),
+      date: newShowDate.trim(),
+      time: (newShowTime || '20:00 Uhr').trim(),
+      location: (newShowLocation || 'Deutschland').trim(),
       status: newShowStatus,
-      description: newShowDescription || 'Spannende Live-Show von FabsMagic.',
-      ticketUrl: newShowTicketUrl || '',
+      description: (newShowDescription || 'Spannende Live-Show von FabsMagic.').trim(),
+      ticketUrl: (newShowTicketUrl || '').trim(),
     };
-    const monthMap: Record<string, number> = {
-      'Jan': 1, 'Feb': 2, 'Mär': 3, 'Apr': 4, 'Mai': 5, 'Jun': 6,
-      'Jul': 7, 'Aug': 8, 'Sep': 9, 'Okt': 10, 'Nov': 11, 'Dez': 12
-    };
-    const parseShowDate = (dateStr: string) => {
-      const parts = dateStr.replace('.', '').split(' ');
-      if (parts.length >= 3) {
-        const day = parseInt(parts[0]) || 1;
-        const month = monthMap[parts[1]] || 1;
-        const year = parseInt(parts[2]) || 2026;
-        return new Date(year, month - 1, day).getTime();
+    const updated = [...termineList, newItem].sort((a, b) => parseShowDateValue(a.date) - parseShowDateValue(b.date));
+    try {
+      if (!showsInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((show) => {
+          batch.set(doc(db, 'shows', toValidDocId(show.id)), toShowDocPayload(show));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: true,
+          reviewsInitialized: reviewsInitRef.current,
+          videosInitialized: videosInitRef.current,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        showsInitRef.current = true;
+        setShowsInitializedInCloud(true);
+      } else {
+        await setDoc(doc(db, 'shows', toValidDocId(newItem.id)), toShowDocPayload(newItem));
       }
-      return 0;
-    };
-    const updated = [...termineList, newItem].sort((a, b) => parseShowDate(a.date) - parseShowDate(b.date));
-    setTermineList(updated);
-    localStorage.setItem('fabsmagic_termine_list', JSON.stringify(updated));
-    setNewShowTitle('');
-    setNewShowDate('');
-    setNewShowTime('');
-    setNewShowLocation('');
-    setNewShowDescription('');
-    setNewShowTicketUrl('');
+      setTermineList(updated);
+      localStorage.setItem('fabsmagic_termine_list', JSON.stringify(updated));
+      setNewShowTitle('');
+      setNewShowDate('');
+      setNewShowTime('');
+      setNewShowLocation('');
+      setNewShowDescription('');
+      setNewShowTicketUrl('');
+      setSaveSuccessMsg('Termin erfolgreich für alle Geräte veröffentlicht!');
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'shows');
+    }
   };
 
   const handleUpdateText = (section: string, field: 'label' | 'title' | 'subtitle' | 'desc', val: string) => {
@@ -857,50 +1428,114 @@ export default function App() {
     setCustomMenuImages(updated);
   };
 
-  const handleSaveAllTexts = () => {
-    localStorage.setItem('fabsmagic_custom_texts', JSON.stringify(customTexts));
-    localStorage.setItem('fabsmagic_custom_menu_images', JSON.stringify(customMenuImages));
-    localStorage.setItem('fabsmagic_gross_illusion_content', JSON.stringify(grossIllusionContent));
-    localStorage.setItem('fabsmagic_programs_list', JSON.stringify(programsList));
-    localStorage.setItem('fabsmagic_bio_content', JSON.stringify(bioContent));
-    localStorage.setItem('fabsmagic_videos_list', JSON.stringify(videosList));
-    setSaveSuccessMsg('Alle Änderungen erfolgreich gespeichert!');
-    setTimeout(() => setSaveSuccessMsg(''), 4000);
+  const handleSaveAllTexts = async () => {
+    if (!isAdminLoggedIn) return;
+    try {
+      await setDoc(doc(db, 'site_content', 'main'), {
+        siteSettings,
+        customTexts,
+        customMenuImages,
+        grossIllusionContent,
+        bioContent,
+        programsList,
+        showsInitialized: showsInitRef.current,
+        reviewsInitialized: reviewsInitRef.current,
+        videosInitialized: videosInitRef.current,
+        updatedAt: serverTimestamp(),
+      });
+      localStorage.setItem('fabsmagic_custom_texts', JSON.stringify(customTexts));
+      localStorage.setItem('fabsmagic_custom_menu_images', JSON.stringify(customMenuImages));
+      localStorage.setItem('fabsmagic_gross_illusion_content', JSON.stringify(grossIllusionContent));
+      localStorage.setItem('fabsmagic_programs_list', JSON.stringify(programsList));
+      localStorage.setItem('fabsmagic_bio_content', JSON.stringify(bioContent));
+      localStorage.setItem('fabsmagic_videos_list', JSON.stringify(videosList));
+      setSaveSuccessMsg('Alle Änderungen erfolgreich für alle Geräte veröffentlicht!');
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'site_content/main');
+    }
   };
 
   const [editingTermin, setEditingTermin] = useState<ShowItem | null>(null);
 
-  const handleDeleteTermin = (id: string) => {
+  const handleDeleteTermin = async (id: string) => {
+    if (!isAdminLoggedIn) return;
     const updated = termineList.filter(s => s.id !== id);
-    setTermineList(updated);
-    localStorage.setItem('fabsmagic_termine_list', JSON.stringify(updated));
+    try {
+      if (!showsInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((show) => {
+          batch.set(doc(db, 'shows', toValidDocId(show.id)), toShowDocPayload(show));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: true,
+          reviewsInitialized: reviewsInitRef.current,
+          videosInitialized: videosInitRef.current,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        showsInitRef.current = true;
+        setShowsInitializedInCloud(true);
+      } else {
+        await deleteDoc(doc(db, 'shows', toValidDocId(id)));
+      }
+      setTermineList(updated);
+      localStorage.setItem('fabsmagic_termine_list', JSON.stringify(updated));
+      setSaveSuccessMsg('Termin entfernt & für alle Geräte aktualisiert!');
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `shows/${id}`);
+    }
   };
 
   const handleStartEditTermin = (show: ShowItem) => {
     setEditingTermin({ ...show });
   };
 
-  const handleSaveEditTermin = (e: React.FormEvent) => {
+  const handleSaveEditTermin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingTermin) return;
-    const monthMap: Record<string, number> = {
-      'Jan': 1, 'Feb': 2, 'Mär': 3, 'Apr': 4, 'Mai': 5, 'Jun': 6,
-      'Jul': 7, 'Aug': 8, 'Sep': 9, 'Okt': 10, 'Nov': 11, 'Dez': 12
-    };
-    const parseShowDate = (dateStr: string) => {
-      const parts = dateStr.replace('.', '').split(' ');
-      if (parts.length >= 3) {
-        const day = parseInt(parts[0]) || 1;
-        const month = monthMap[parts[1]] || 1;
-        const year = parseInt(parts[2]) || 2026;
-        return new Date(year, month - 1, day).getTime();
+    if (!isAdminLoggedIn || !editingTermin) return;
+    const updated = termineList
+      .map(s => s.id === editingTermin.id ? editingTermin : s)
+      .sort((a, b) => parseShowDateValue(a.date) - parseShowDateValue(b.date));
+    try {
+      if (!showsInitRef.current) {
+        const batch = writeBatch(db);
+        updated.forEach((show) => {
+          batch.set(doc(db, 'shows', toValidDocId(show.id)), toShowDocPayload(show));
+        });
+        batch.set(doc(db, 'site_content', 'main'), {
+          siteSettings,
+          customTexts,
+          customMenuImages,
+          grossIllusionContent,
+          bioContent,
+          programsList,
+          showsInitialized: true,
+          reviewsInitialized: reviewsInitRef.current,
+          videosInitialized: videosInitRef.current,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        showsInitRef.current = true;
+        setShowsInitializedInCloud(true);
+      } else {
+        await setDoc(doc(db, 'shows', toValidDocId(editingTermin.id)), toShowDocPayload(editingTermin));
       }
-      return 0;
-    };
-    const updated = termineList.map(s => s.id === editingTermin.id ? editingTermin : s).sort((a, b) => parseShowDate(a.date) - parseShowDate(b.date));
-    setTermineList(updated);
-    localStorage.setItem('fabsmagic_termine_list', JSON.stringify(updated));
-    setEditingTermin(null);
+      setTermineList(updated);
+      localStorage.setItem('fabsmagic_termine_list', JSON.stringify(updated));
+      setEditingTermin(null);
+      setSaveSuccessMsg('Termin aktualisiert & für alle Geräte veröffentlicht!');
+      setTimeout(() => setSaveSuccessMsg(''), 4000);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `shows/${editingTermin.id}`);
+    }
   };
 
 
@@ -1204,7 +1839,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0b0f17] text-slate-100 flex flex-col selection:bg-blue-500 selection:text-black">
       {/* Top Header Navigation */}
-      <header className="sticky top-0 z-50 bg-[#0b0f17]/88 backdrop-blur-xl border-b border-blue-500/20 py-3 xl:py-3.5 shadow-[0_12px_40px_-10px_rgba(0,0,0,0.85)] transition-colors duration-300">
+      <header ref={headerRef} className="sticky top-0 z-50 bg-[#0b0f17]/88 backdrop-blur-xl border-b border-blue-500/20 py-3 xl:py-3.5 shadow-[0_12px_40px_-10px_rgba(0,0,0,0.85)] transition-colors duration-300">
         {/* Subtle Stage Spotlight Overlay confined strictly to the header bar (not mouse-driven) */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
           <motion.div
@@ -1244,7 +1879,10 @@ export default function App() {
 
         <div className="max-w-[1520px] mx-auto px-4 sm:px-6 xl:px-6 2xl:px-10 flex items-center justify-between gap-2 xl:gap-3 2xl:gap-4 relative z-10">
           <MagicLogo
-            onClick={() => setActiveTab('startseite')}
+            onClick={() => {
+              setActiveTab('startseite');
+              setMobileMenuOpen(false);
+            }}
             className="h-8 sm:h-9 xl:h-8 2xl:h-10"
           />
 
@@ -1416,15 +2054,27 @@ export default function App() {
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="xl:hidden p-2 rounded-xl bg-slate-800/80 border border-white/10 text-blue-400 hover:bg-slate-700 transition shrink-0 cursor-pointer"
-            aria-label="Menü öffnen"
+            aria-label={mobileMenuOpen ? 'Menü schließen' : 'Menü öffnen'}
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
         </div>
+      </header>
 
-        {/* Mobile Dropdown Menu */}
-        {mobileMenuOpen && (
-          <div className="xl:hidden absolute top-full left-0 right-0 max-h-[calc(100vh-5rem)] overflow-y-auto bg-[#0b0f17]/98 border-b border-blue-500/25 py-6 px-6 shadow-2xl backdrop-blur-2xl rounded-b-3xl">
+      {/* Mobile Dropdown Menu (outside header so backdrop-blur doesn't trap fixed scrolling) */}
+      {mobileMenuOpen && (
+        <div className="xl:hidden fixed inset-x-0 bottom-0 z-40" style={{ top: `${mobileMenuTop}px` }}>
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-hidden="true"
+          />
+          <nav
+            aria-label="Mobile Navigation"
+            className="relative max-h-full overflow-y-auto overscroll-contain touch-pan-y bg-[#0b0f17]/98 border-b border-blue-500/25 pt-5 pb-8 px-6 shadow-2xl backdrop-blur-2xl rounded-b-3xl"
+            style={{ WebkitOverflowScrolling: 'touch' }}
+          >
             <div className="flex flex-col gap-3">
               {navItems.map((item) => (
                 <div key={item.id}>
@@ -1434,8 +2084,10 @@ export default function App() {
                         setActiveTab(item.id);
                         setMobileMenuOpen(false);
                       } else {
-                        if (item.id === 'impressionen') setImpressionDropdownOpen(!impressionDropdownOpen);
-                        if (item.id === 'ueber-mich') setAboutDropdownOpen(!aboutDropdownOpen);
+                        setActiveTab(item.id);
+                        if (item.id === 'impressionen') setImpressionSubTab('galerie');
+                        if (item.id === 'ueber-mich') setAboutSubTab('bio');
+                        setMobileMenuOpen(false);
                       }
                     }}
                     className={`w-full text-left text-base font-medium py-2.5 px-3.5 rounded-xl transition-colors flex items-center justify-between relative ${
@@ -1499,9 +2151,9 @@ export default function App() {
                 Show anfragen
               </button>
             </div>
-          </div>
-        )}
-      </header>
+          </nav>
+        </div>
+      )}
 
       {/* Main Content Area */}
       <main
@@ -2876,7 +3528,14 @@ export default function App() {
             </div>
 
             <div className="space-y-6">
-              {termineList.map((show, idx) => (
+              {termineList.length === 0 ? (
+                <div className="p-8 sm:p-10 rounded-3xl bg-[#0f1522]/85 border border-white/[0.08] text-center space-y-2">
+                  <Calendar className="w-7 h-7 text-blue-400 mx-auto mb-2 opacity-80" />
+                  <p className="text-slate-200 font-semibold text-base">Aktuell sind keine öffentlichen Termine eingetragen.</p>
+                  <p className="text-slate-400 text-sm">Neue Live-Termine werden hier rechtzeitig veröffentlicht.</p>
+                </div>
+              ) : (
+              termineList.map((show, idx) => (
                 <motion.div
                   key={show.id}
                   initial={{ opacity: 0, y: 16 }}
@@ -2919,7 +3578,8 @@ export default function App() {
                     </button>
                   </div>
                 </motion.div>
-              ))}
+              ))
+              )}
             </div>
 
             <div className="mt-14 text-center space-y-3">
@@ -3208,28 +3868,34 @@ export default function App() {
               <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center mx-auto mb-2">
                 <ShieldCheck className="w-6 h-6" />
               </div>
-              <h3 className="font-cinzel text-xl font-bold text-white">Inhaber Login</h3>
+              <h3 className="font-cinzel text-xl font-bold text-white">Inhaber-Login</h3>
             </div>
 
-            <form onSubmit={handleAdminLogin} className="space-y-4">
+            <form onSubmit={handlePasswordAdminLogin} className="space-y-4">
               <div>
-                <input 
+                <input
                   type="password"
                   required
-                  value={adminPassword}
-                  onChange={(e) => setAdminPassword(e.target.value)}
-                  placeholder="Passwort eingeben"
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-200 focus:outline-none focus:border-blue-500 text-center"
+                  autoFocus
+                  aria-label="Passwort"
+                  autoComplete="current-password"
+                  placeholder="Passwort"
+                  value={adminPasswordInput}
+                  onChange={(e) => setAdminPasswordInput(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-blue-500"
                 />
-                {adminLoginError && (
-                  <p className="text-xs text-red-400 mt-2">Falsches Passwort!</p>
-                )}
               </div>
+              {adminLoginError && (
+                <p className="text-xs text-red-400 bg-red-950/30 border border-red-500/30 rounded-xl p-3 text-center">
+                  {adminLoginError}
+                </p>
+              )}
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-black font-bold text-xs shadow-lg transition"
+                disabled={adminAuthLoading}
+                className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-black font-bold text-xs shadow-lg transition cursor-pointer"
               >
-                Einloggen
+                {adminAuthLoading ? 'Anmeldung läuft…' : 'Anmelden'}
               </button>
             </form>
           </motion.div>
@@ -3424,6 +4090,28 @@ export default function App() {
               </div>
             ) : adminTab === 'termine' ? (
               <div className="space-y-8 animate-fadeIn">
+                {!showsInitializedInCloud && termineList.length > 0 && (
+                  <div className="p-4 rounded-2xl bg-blue-950/40 border border-blue-500/40 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="text-xs text-slate-200">
+                      <span className="font-bold text-blue-300 block">Cloud-Synchronisierung noch nicht gestartet</span>
+                      Übertrage deine aktuellen {termineList.length} Termine unverändert in Firebase, damit sie auf allen Geräten erscheinen.
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSyncCurrentTermineToCloud}
+                      className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-black font-bold text-xs shadow transition shrink-0 cursor-pointer"
+                    >
+                      Aktuelle Termine für alle Geräte veröffentlichen
+                    </button>
+                  </div>
+                )}
+
+                {saveSuccessMsg && (
+                  <div className="p-4 rounded-xl bg-emerald-950/40 border border-emerald-500/50 text-emerald-300 text-xs font-bold text-center">
+                    {saveSuccessMsg}
+                  </div>
+                )}
+
                 {/* Add Termin Section */}
                 <div className="space-y-4">
                   <h4 className="font-cinzel text-lg font-bold text-blue-400">Neuen Termin hinzufügen</h4>
@@ -3518,7 +4206,12 @@ export default function App() {
                 <div className="space-y-4">
                   <h4 className="font-cinzel text-lg font-bold text-blue-400">Bestehende Termine verwalten</h4>
                   <div className="space-y-3 max-h-60 overflow-y-auto pr-2">
-                    {termineList.map((show) => (
+                    {termineList.length === 0 ? (
+                      <div className="p-5 rounded-xl bg-slate-900/60 border border-slate-800 text-xs text-slate-400 text-center">
+                        Noch keine Termine eingetragen. Füge oben deinen ersten Termin hinzu – er bleibt dauerhaft gespeichert, bis du ihn selbst wieder entfernst.
+                      </div>
+                    ) : (
+                    termineList.map((show) => (
                       <div key={show.id} className="p-4 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-4">
                         <div>
                           <div className="font-bold text-sm text-slate-200">{show.title}</div>
@@ -3540,7 +4233,8 @@ export default function App() {
                           </button>
                         </div>
                       </div>
-                    ))}
+                    ))
+                    )}
                   </div>
                 </div>
               </div>

@@ -1,0 +1,176 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'fabsmagic1@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Entity validation blueprints
+    function isValidShow(data) {
+      return data.keys().hasAll(['title', 'date', 'time', 'location', 'status', 'description', 'ticketUrl', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'date', 'time', 'location', 'status', 'description', 'ticketUrl', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 60
+        && data.time is string && data.time.size() <= 60
+        && data.location is string && data.location.size() <= 200
+        && data.status in ['Tickets verfügbar', 'Wenige Tickets', 'Ausverkauft', 'Freier Eintritt']
+        && data.description is string && data.description.size() <= 2000
+        && data.ticketUrl is string && data.ticketUrl.size() <= 500
+        && data.updatedAt == request.time;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['author', 'occasion', 'rating', 'text', 'date', 'updatedAt'])
+        && data.keys().hasOnly(['author', 'occasion', 'rating', 'text', 'date', 'updatedAt'])
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 120
+        && data.occasion is string && data.occasion.size() <= 120
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.date is string && data.date.size() <= 60
+        && data.updatedAt == request.time;
+    }
+
+    function isValidVideo(data) {
+      return data.keys().hasAll(['title', 'youtubeId', 'description', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'youtubeId', 'description', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.youtubeId is string && data.youtubeId.size() >= 1 && data.youtubeId.size() <= 64 && data.youtubeId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.description is string && data.description.size() <= 1000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSiteContent(data) {
+      return data.keys().hasAll(['showsInitialized', 'updatedAt'])
+        && data.keys().hasOnly([
+          'siteSettings',
+          'customTexts',
+          'customMenuImages',
+          'grossIllusionContent',
+          'bioContent',
+          'programsList',
+          'showsInitialized',
+          'reviewsInitialized',
+          'videosInitialized',
+          'updatedAt'
+        ])
+        && data.showsInitialized is bool
+        && (!('reviewsInitialized' in data) || data.reviewsInitialized is bool)
+        && (!('videosInitialized' in data) || data.videosInitialized is bool)
+        && (!('siteSettings' in data) || (data.siteSettings is map && data.siteSettings.keys().size() <= 20))
+        && (!('customTexts' in data) || (data.customTexts is map && data.customTexts.keys().size() <= 20))
+        && (!('customMenuImages' in data) || (data.customMenuImages is map && data.customMenuImages.keys().size() <= 20))
+        && (!('grossIllusionContent' in data) || (data.grossIllusionContent is map && data.grossIllusionContent.keys().size() <= 15))
+        && (!('bioContent' in data) || (data.bioContent is map && data.bioContent.keys().size() <= 10))
+        && (!('programsList' in data) || (data.programsList is list && data.programsList.size() <= 30 && (data.programsList.size() == 0 || data.programsList[0] is map)))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll(['name', 'email', 'phone', 'date', 'message', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'date', 'message', 'createdAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && data.phone is string && data.phone.size() <= 60
+        && data.date is string && data.date.size() <= 60
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 3000
+        && data.createdAt is string && data.createdAt.size() <= 60;
+    }
+
+    // Public Show Dates / Termine (admin-managed, public read)
+    match /shows/{showId} {
+      allow get: if isValidId(showId);
+      allow list: if request.query.limit != null && request.query.limit <= 100;
+      allow create: if isValidId(showId) && isAdmin() && isValidShow(incoming());
+      allow update: if isValidId(showId) && isAdmin() && isValidShow(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'time', 'location', 'status', 'description', 'ticketUrl', 'updatedAt']);
+      allow delete: if isValidId(showId) && isAdmin();
+    }
+
+    // Public Customer Reviews (admin-managed, public read)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if request.query.limit != null && request.query.limit <= 100;
+      allow create: if isValidId(reviewId) && isAdmin() && isValidReview(incoming());
+      allow update: if isValidId(reviewId) && isAdmin() && isValidReview(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['author', 'occasion', 'rating', 'text', 'date', 'updatedAt']);
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // Public YouTube Videos (admin-managed, public read)
+    match /videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if request.query.limit != null && request.query.limit <= 100;
+      allow create: if isValidId(videoId) && isAdmin() && isValidVideo(incoming());
+      allow update: if isValidId(videoId) && isAdmin() && isValidVideo(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'youtubeId', 'description', 'updatedAt']);
+      allow delete: if isValidId(videoId) && isAdmin();
+    }
+
+    // Global Site Texts, Images, Programs, Bio & Settings (admin-managed, public read)
+    match /site_content/{docId} {
+      allow get: if docId == 'main';
+      allow list: if false;
+      allow create: if docId == 'main' && isAdmin() && isValidSiteContent(incoming());
+      allow update: if docId == 'main' && isAdmin() && isValidSiteContent(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'siteSettings',
+          'customTexts',
+          'customMenuImages',
+          'grossIllusionContent',
+          'bioContent',
+          'programsList',
+          'showsInitialized',
+          'reviewsInitialized',
+          'videosInitialized',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Private Customer Inquiries (PII isolated strictly to admin)
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isAdmin() && request.query.limit != null && request.query.limit <= 100;
+      allow create: if isValidId(inquiryId) && isAdmin() && isValidInquiry(incoming());
+      allow update: if isValidId(inquiryId) && isAdmin() && isValidInquiry(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'phone', 'date', 'message', 'createdAt']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Admins lookup collection
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isAdmin();
+      allow list, write: if false;
+    }
+  }
+}
