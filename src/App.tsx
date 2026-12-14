@@ -2393,7 +2393,8 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <h3 className="font-cinzel font-semibold text-slate-100 group-hover:text-blue-200 transition-colors duration-300 text-base sm:text-lg leading-snug">2. Platz Deutsche Jugendmeisterschaft in Allgemeine Magie 2023</h3>
+                    <h3 className="font-cinzel font-semibold text-slate-100 group-hover:text-blue-200 transition-colors duration-300 text-base sm:text-lg leading-snug">Preisträger der Deutschen Jugendmeisterschaft</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 group-hover:text-slate-200 transition-colors duration-300 mt-1">2. Platz 2023</p>
                   </div>
                 </div>
 
@@ -2409,7 +2410,8 @@ export default function App() {
                     />
                   </div>
                   <div>
-                    <h3 className="font-cinzel font-semibold text-slate-100 group-hover:text-blue-200 transition-colors duration-300 text-base sm:text-lg leading-snug">Internationale Zauberervereinigung (MZvD)</h3>
+                    <h3 className="font-cinzel font-semibold text-slate-100 group-hover:text-blue-200 transition-colors duration-300 text-base sm:text-lg leading-snug">Mitglied im MZvD</h3>
+                    <p className="text-xs sm:text-sm text-slate-300 group-hover:text-slate-200 transition-colors duration-300 mt-1">Internationale Zauberervereinigung</p>
                   </div>
                 </div>
               </div>
