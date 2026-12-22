@@ -178,7 +178,20 @@ with zipfile.ZipFile('${zipPath}', 'w', zipfile.ZIP_DEFLATED) as zf:
       res.status(404).send('Datei nicht gefunden.');
       return;
     }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.download(filePath, 'fabsmagic-hintergrund-querformat.png');
+  });
+
+  app.get('/api/fabsmagic-hintergrund-hochformat.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-hintergrund-hochformat.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-hintergrund-hochformat.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-hintergrund-hochformat.png');
   });
 
   app.get('/api/fabsmagic-instagram-story.png', (_req, res) => {
@@ -238,6 +251,301 @@ with zipfile.ZipFile('${zipPath}', 'w', zipfile.ZIP_DEFLATED) as zf:
     res.download(filePath, 'fabsmagic-instagram-vorhang-quadrat.png');
   });
 
+  app.get('/api/fabsmagic-instagram-grossillusionsshow-story.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-grossillusionsshow-story.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-grossillusionsshow-story.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-instagram-grossillusionsshow-story.png');
+  });
+
+  app.get('/api/fabsmagic-instagram-grossillusionsshow-quadrat.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-grossillusionsshow-quadrat.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-grossillusionsshow-quadrat.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-instagram-grossillusionsshow-quadrat.png');
+  });
+
+  app.get('/api/fabsmagic-instagram-termine-story.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-termine-story.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-termine-story.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-instagram-termine-story.png');
+  });
+
+  app.get('/api/fabsmagic-instagram-termine-quadrat.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-instagram-termine-quadrat.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-instagram-termine-quadrat.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-instagram-termine-quadrat.png');
+  });
+
+  app.get('/api/fabsmagic-grossillusionsshow-schriftzug-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-grossillusionsshow-schriftzug-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-grossillusionsshow-schriftzug-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-grossillusionsshow-schriftzug-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-original-illusionen-aus-las-vegas-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-original-illusionen-aus-las-vegas-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-original-illusionen-aus-las-vegas-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-original-illusionen-aus-las-vegas-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-the-art-of-spectacular-entertainment-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-the-art-of-spectacular-entertainment-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-the-art-of-spectacular-entertainment-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-the-art-of-spectacular-entertainment-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-jetzt-anfragen-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-jetzt-anfragen-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-jetzt-anfragen-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-jetzt-anfragen-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-www-fabsmagic-de-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-www-fabsmagic-de-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-www-fabsmagic-de-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-www-fabsmagic-de-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-mitglied-mzvd-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-mitglied-mzvd-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-mitglied-mzvd-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-mitglied-mzvd-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-logo-gold-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-logo-gold-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-logo-gold-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-logo-gold-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-jugendmeisterschaft-logo-gold-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-jugendmeisterschaft-logo-gold-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-jugendmeisterschaft-logo-gold-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-jugendmeisterschaft-logo-gold-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-youtube-thumbnail.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-youtube-thumbnail.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-youtube-thumbnail.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-youtube-thumbnail.png');
+  });
+
+  app.get('/api/fabsmagic-grossillusionsshow-komplett-logo-transparent.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-grossillusionsshow-komplett-logo-transparent.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-grossillusionsshow-komplett-logo-transparent.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-grossillusionsshow-komplett-logo-transparent.png');
+  });
+
+  app.get('/api/fabsmagic-youtube-thumbnail-grossillusionsshow.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-youtube-thumbnail-grossillusionsshow.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-youtube-thumbnail-grossillusionsshow.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-youtube-thumbnail-grossillusionsshow.png');
+  });
+
+  app.get('/api/fabsmagic-flyer-dina6-grossillusionsshow.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-flyer-dina6-grossillusionsshow.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-flyer-dina6-grossillusionsshow.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-flyer-dina6-grossillusionsshow.png');
+  });
+
+  app.get('/api/fabsmagic-flyer-dina6-grossillusionsshow-rueckseite.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-flyer-dina6-grossillusionsshow-rueckseite.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-flyer-dina6-grossillusionsshow-rueckseite.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-flyer-dina6-grossillusionsshow-rueckseite.png');
+  });
+
+  app.get('/api/fabsmagic-visitenkarte-vorderseite.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-visitenkarte-vorderseite.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-visitenkarte-vorderseite.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-visitenkarte-vorderseite.png');
+  });
+
+  app.get('/api/fabsmagic-visitenkarte-rueckseite.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-visitenkarte-rueckseite.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-visitenkarte-rueckseite.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-visitenkarte-rueckseite.png');
+  });
+
+  app.get('/api/fabsmagic-flyer-dina6-zauberworkshop.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-flyer-dina6-zauberworkshop.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-flyer-dina6-zauberworkshop.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-flyer-dina6-zauberworkshop.png');
+  });
+
+  app.get('/api/fabsmagic-flyer-dina6-zauberworkshop-rueckseite.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-flyer-dina6-zauberworkshop-rueckseite.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-flyer-dina6-zauberworkshop-rueckseite.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-flyer-dina6-zauberworkshop-rueckseite.png');
+  });
+
+  app.get('/api/malbuch-ozean-dina4.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'malbuch-ozean-dina4.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'malbuch-ozean-dina4.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'malbuch-ozean-dina4.png');
+  });
+
+  const herminePages = [
+    'hermine-malbuch-01-bowling.png',
+    'hermine-malbuch-02-sonnenbaden.png',
+    'hermine-malbuch-03-eisessen.png',
+    'hermine-malbuch-04-fahrrad.png',
+    'hermine-malbuch-05-backen.png',
+    'hermine-malbuch-06-zelten.png',
+    'hermine-malbuch-essenschaos.png',
+    'hermine-malbuch-einkaufswagen.png',
+    'hermine-malbuch-kinoabend.png',
+    'hermine-malbuch-staubsauger.png',
+    'hermine-malbuch-gymnastik.png',
+    'hermine-malbuch-gute-nacht.png',
+    'hermine-malbuch-abwasch.png',
+    'hermine-malbuch-buegelaktion.png',
+    'hermine-malbuch-guten-morgen.png',
+  ];
+  for (const filename of herminePages) {
+    app.get(`/api/${filename}`, (_req, res) => {
+      const publicFile = path.resolve(process.cwd(), 'public', filename);
+      const distFile = path.resolve(process.cwd(), 'dist', filename);
+      const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+      if (!fs.existsSync(filePath)) {
+        res.status(404).send('Datei nicht gefunden.');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.download(filePath, filename);
+    });
+  }
+
   app.get('/api/fm-studio-logo.png', (_req, res) => {
     const publicFile = path.resolve(process.cwd(), 'public', 'fm-studio-logo-blau.png');
     const distFile = path.resolve(process.cwd(), 'dist', 'fm-studio-logo-blau.png');
@@ -288,6 +596,11 @@ with zipfile.ZipFile('${zipPath}', 'w', zipfile.ZIP_DEFLATED) as zf:
     }
     next();
   });
+
+  const publicAssetsPath = path.resolve(process.cwd(), 'public', 'assets');
+  if (fs.existsSync(publicAssetsPath)) {
+    app.use('/assets', express.static(publicAssetsPath, { maxAge: '1d' }));
+  }
 
   const distPath = path.resolve(process.cwd(), 'dist');
   const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.join(distPath, 'index.html'));
