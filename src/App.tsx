@@ -383,6 +383,8 @@ export default function App() {
     };
   }, []);
 
+
+
   const triggerWandEasterEgg = (e: React.MouseEvent<HTMLButtonElement>, progId: string) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const originX = rect.left + rect.width / 2;
@@ -5284,20 +5286,21 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* Feiner Champagner- & Eisblau-Sternenstaub über der Webseite */}
+        {/* Feiner Champagner- & Eisblau-Sternenstaub / Schneeflocken über der Webseite */}
         <AnimatePresence>
           {magicSkyStars.map((star) =>
             star.isDot ? (
               <motion.span
                 key={star.id}
-                initial={{ opacity: 0, y: 8, scale: 0.4 }}
+                initial={{ opacity: 0, y: -20, x: 0, scale: 0.5 }}
                 animate={{
-                  opacity: [0, 0.9, 0.45, 0],
-                  y: [8, -28],
-                  scale: [0.5, 1.15, 0.7],
+                  opacity: [0, 0.95, 0.8, 0],
+                  y: [0, window.innerHeight + 100],
+                  x: [0, (Math.random() - 0.5) * 80],
+                  scale: [0.6, 1.2, 0.8],
                 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: star.duration, delay: star.delay, ease: 'easeOut' }}
+                transition={{ duration: star.duration, delay: star.delay, ease: 'easeInOut' }}
                 style={{
                   position: 'absolute',
                   left: `${star.left}%`,
@@ -5306,7 +5309,7 @@ export default function App() {
                   height: `${star.size}px`,
                   borderRadius: '9999px',
                   backgroundColor: star.color,
-                  boxShadow: `0 0 10px ${star.color}`,
+                  boxShadow: `0 0 12px rgba(255, 255, 255, 0.9)`,
                 }}
               />
             ) : (
