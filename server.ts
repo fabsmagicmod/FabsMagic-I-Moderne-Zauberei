@@ -383,6 +383,18 @@ with zipfile.ZipFile('${zipPath}', 'w', zipfile.ZIP_DEFLATED) as zf:
     res.download(filePath, 'fabsmagic-logo-gold-transparent.png');
   });
 
+  app.get('/api/fabsmagic-logo-weihnachtsmuetze.png', (_req, res) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-logo-weihnachtsmuetze.png');
+    const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-logo-weihnachtsmuetze.png');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (!fs.existsSync(filePath)) {
+      res.status(404).send('Datei nicht gefunden.');
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.download(filePath, 'fabsmagic-logo-weihnachtsmuetze.png');
+  });
+
   app.get('/api/fabsmagic-jugendmeisterschaft-logo-gold-transparent.png', (_req, res) => {
     const publicFile = path.resolve(process.cwd(), 'public', 'fabsmagic-jugendmeisterschaft-logo-gold-transparent.png');
     const distFile = path.resolve(process.cwd(), 'dist', 'fabsmagic-jugendmeisterschaft-logo-gold-transparent.png');

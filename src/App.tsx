@@ -29,7 +29,7 @@ import {
   sanitizeUrl,
 } from './firebase';
 
-const LOGO_SRC = '/assets/aistudio/FabsMagic_Logo_NEU_SCHWARZ-removebg-preview1_b113c59e.png';
+const LOGO_SRC = '/fabsmagic-logo-weihnachtsmuetze.png';
 
 function MagicLogo({ className = 'h-10 sm:h-12', onClick }: { className?: string; onClick?: () => void }) {
   const [hovered, setHovered] = useState(false);
@@ -212,14 +212,18 @@ export default function App() {
 
   // Subtle Top Header Stage Spotlight ("Scheinwerfer Spot" – independent of mouse pointer)
   const [headerScrolling, setHeaderScrolling] = useState(false);
+  const [isScrolledPastTop, setIsScrolledPastTop] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [illusionSweepKey, setIllusionSweepKey] = useState(0);
   const headerScrollTimerRef = useRef<number | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const handleScroll = () => {
+      const y = window.scrollY;
       setHeaderScrolling(true);
-      setShowScrollTop(window.scrollY > 480);
+      setIsScrolledPastTop(y > 16);
+      setShowScrollTop(y > 480);
       if (headerScrollTimerRef.current) window.clearTimeout(headerScrollTimerRef.current);
       headerScrollTimerRef.current = window.setTimeout(() => {
         setHeaderScrolling(false);
@@ -266,7 +270,43 @@ export default function App() {
   }, [mobileMenuOpen]);
 
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number>(0);
   const [showreelOpen, setShowreelOpen] = useState(false);
+
+  const galleryImages = [
+    '/assets/aistudio/Galerie_1_c6b2ba0e.jpg',
+    '/assets/aistudio/Galerie_2_5a55b5ac.jpg',
+    '/assets/aistudio/Galerie_3_e12e2453.jpg',
+    '/assets/aistudio/Galerie_4_40e1da78.jpg',
+    '/assets/aistudio/Galerie_5_710c946a.jpg',
+    '/assets/aistudio/Galerie_6_09a71da1.jpg',
+    '/assets/aistudio/Galerie_7_bb936caf.jpg',
+    '/assets/aistudio/Gallerie_8_b19eeb8a.jpg',
+    '/assets/aistudio/IMG_9292_f35ceaa6.jpeg',
+    '/assets/aistudio/IMG_9291_73e4d4a6.jpeg',
+    '/assets/aistudio/IMG_9290_f2094c92.jpeg',
+    '/assets/aistudio/DSC_0135_d7b21c98.JPG',
+  ];
+
+  const handleOpenGalleryImage = (src: string) => {
+    const idx = galleryImages.indexOf(src);
+    setLightboxIndex(idx >= 0 ? idx : 0);
+    setSelectedImage(src);
+  };
+
+  const handlePrevImage = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const nextIdx = (lightboxIndex - 1 + galleryImages.length) % galleryImages.length;
+    setLightboxIndex(nextIdx);
+    setSelectedImage(galleryImages[nextIdx]);
+  };
+
+  const handleNextImage = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const nextIdx = (lightboxIndex + 1) % galleryImages.length;
+    setLightboxIndex(nextIdx);
+    setSelectedImage(galleryImages[nextIdx]);
+  };
 
   // Admin & Edit Mode state (Firebase Email/Password Auth)
   const [authReady, setAuthReady] = useState(false);
@@ -1540,12 +1580,25 @@ export default function App() {
 
 
 
-  // Close active modals/lightbox with Escape key
+  // Close active modals/lightbox with Escape key & arrow navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (selectedImage !== null) {
+        if (e.key === 'Escape') {
+          setSelectedImage(null);
+        } else if (e.key === 'ArrowLeft') {
+          const nextIdx = (lightboxIndex - 1 + galleryImages.length) % galleryImages.length;
+          setLightboxIndex(nextIdx);
+          setSelectedImage(galleryImages[nextIdx]);
+        } else if (e.key === 'ArrowRight') {
+          const nextIdx = (lightboxIndex + 1) % galleryImages.length;
+          setLightboxIndex(nextIdx);
+          setSelectedImage(galleryImages[nextIdx]);
+        }
+        return;
+      }
       if (e.key !== 'Escape') return;
-      if (selectedImage) setSelectedImage(null);
-      else if (selectedShowDetails) setSelectedShowDetails(null);
+      if (selectedShowDetails) setSelectedShowDetails(null);
       else if (footerModal) setFooterModal(null);
       else if (showAdminLoginModal) setShowAdminLoginModal(false);
       else if (editingTermin) setEditingTermin(null);
@@ -1553,7 +1606,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedImage, selectedShowDetails, footerModal, showAdminLoginModal, editingTermin, editingReview]);
+  }, [selectedImage, lightboxIndex, selectedShowDetails, footerModal, showAdminLoginModal, editingTermin, editingReview]);
 
   // Sync URL path & browser back/forward history
   useEffect(() => {
@@ -1582,6 +1635,92 @@ export default function App() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [activeTab, impressionSubTab, aboutSubTab]);
+
+  // Lightweight IntersectionObserver scroll reveal (fade-in, slide-up & subtle zoom)
+  useEffect(() => {
+    const root = mainRef.current;
+    if (!root || typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const cleanupTimers: number[] = [];
+    const revealElement = (target: HTMLElement) => {
+      target.dataset.reveal = 'visible';
+      target.dataset.revealed = '1';
+      const delayMs = parseInt(target.style.transitionDelay || '0', 10) || 0;
+      const t = window.setTimeout(() => {
+        delete target.dataset.reveal;
+        target.style.transitionDelay = '';
+      }, 640 + delayMs);
+      cleanupTimers.push(t);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting || entry.boundingClientRect.top < window.innerHeight) {
+            const target = entry.target as HTMLElement;
+            revealElement(target);
+            observer.unobserve(target);
+          }
+        });
+      },
+      { threshold: 0.06, rootMargin: '0px 0px -24px 0px' }
+    );
+
+    const selector = [
+      '.luxury-card',
+      '.luxury-img-frame',
+      '.text-center.max-w-3xl',
+      '.text-center.max-w-2xl',
+      '#kundenbewertungen > div:first-child',
+      '#grossillusion-details',
+      '.max-w-4xl.mx-auto.rounded-3xl',
+    ].join(', ');
+
+    let staggerCounter = 0;
+    const scanNodes = () => {
+      const candidates = root.querySelectorAll<HTMLElement>(selector);
+      const viewportLimit = window.innerHeight * 0.92;
+      candidates.forEach((el) => {
+        if (el.dataset.reveal || el.dataset.revealed === '1') return;
+        const inlineStyle = el.getAttribute('style') || '';
+        if (inlineStyle.includes('opacity') || inlineStyle.includes('transform')) return;
+        if (el.parentElement?.closest('[data-reveal]')) return;
+
+        const rect = el.getBoundingClientRect();
+        if (rect.height === 0 && rect.width === 0) return;
+        if (
+          (rect.top >= -100 && rect.top <= viewportLimit) ||
+          rect.top + window.scrollY <= viewportLimit
+        ) {
+          el.dataset.revealed = '1';
+          return;
+        }
+
+        const delay = Math.min((staggerCounter % 4) * 55, 165);
+        staggerCounter += 1;
+        if (delay > 0) el.style.transitionDelay = `${delay}ms`;
+        el.dataset.reveal = 'pending';
+        observer.observe(el);
+      });
+    };
+
+    scanNodes();
+    const mutObserver = new MutationObserver(() => {
+      window.requestAnimationFrame(scanNodes);
+    });
+    mutObserver.observe(root, { childList: true, subtree: true });
+
+    return () => {
+      observer.disconnect();
+      mutObserver.disconnect();
+      cleanupTimers.forEach((id) => window.clearTimeout(id));
+      root.querySelectorAll<HTMLElement>('[data-reveal="pending"]').forEach((el) => {
+        delete el.dataset.reveal;
+        el.style.transitionDelay = '';
+      });
+    };
+  }, [activeTab, impressionSubTab, aboutSubTab, programFilter, termineList.length, reviewsList.length]);
 
   // Keep SEO title, meta description, OpenGraph, canonical URL, and dynamic Schema.org JSON-LD synchronized
   useEffect(() => {
@@ -1839,7 +1978,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0b0f17] text-slate-100 flex flex-col selection:bg-blue-500 selection:text-black">
       {/* Top Header Navigation */}
-      <header ref={headerRef} className="sticky top-0 z-50 bg-[#0b0f17]/88 backdrop-blur-xl border-b border-blue-500/20 py-3 xl:py-3.5 shadow-[0_12px_40px_-10px_rgba(0,0,0,0.85)] transition-colors duration-300">
+      <header ref={headerRef} className={`sticky top-0 z-50 glass-nav ${isScrolledPastTop ? 'glass-nav--scrolled border-blue-400/30' : 'border-blue-500/20'} border-b py-3 xl:py-3.5 transition-all duration-300`}>
         {/* Subtle Stage Spotlight Overlay confined strictly to the header bar (not mouse-driven) */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden z-0">
           <motion.div
@@ -1883,7 +2022,7 @@ export default function App() {
               setActiveTab('startseite');
               setMobileMenuOpen(false);
             }}
-            className="h-8 sm:h-9 xl:h-8 2xl:h-10"
+            className="h-10 sm:h-11 xl:h-10 2xl:h-12"
           />
 
           {/* Desktop Navigation */}
@@ -2157,6 +2296,7 @@ export default function App() {
 
       {/* Main Content Area */}
       <main
+        ref={mainRef}
         className={`flex-1 relative transition-colors duration-500 ${
           ({
             startseite:
@@ -2507,10 +2647,10 @@ export default function App() {
                     {reviewsList.map((rev, idx) => (
                       <motion.div
                         key={rev.id}
-                        initial={{ opacity: 0, y: 16 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true, amount: 0.15 }}
-                        transition={{ duration: 0.45, delay: idx * 0.07, ease: 'easeOut' }}
+                        initial={{ opacity: 0, y: 18, scale: 0.982 }}
+                        whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                        viewport={{ once: true, amount: 0.12 }}
+                        transition={{ duration: 0.5, delay: Math.min(idx * 0.06, 0.24), ease: [0.16, 1, 0.3, 1] }}
                         className="luxury-card group p-7 sm:p-8 rounded-3xl bg-[#0f1522]/85 border border-amber-400/40 hover:border-amber-300/70 backdrop-blur-md flex flex-col justify-between space-y-5"
                       >
                         <div className="space-y-4">
@@ -2628,10 +2768,10 @@ export default function App() {
               ].map((item, idx) => (
                 <motion.div
                   key={idx}
-                  initial={{ opacity: 0, y: 18 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.45, delay: idx * 0.06, ease: 'easeOut' }}
+                  initial={{ opacity: 0, y: 20, scale: 0.982 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 0.12 }}
+                  transition={{ duration: 0.5, delay: Math.min((idx % 3) * 0.06, 0.18), ease: [0.16, 1, 0.3, 1] }}
                   className="luxury-card rounded-3xl bg-[#0f1522]/85 border border-white/[0.08] hover:border-blue-400/45 overflow-hidden flex flex-col justify-between group"
                 >
                   <div className="luxury-img-frame relative aspect-[16/10] bg-black cursor-pointer" onClick={() => setSelectedImage(item.img)}>
@@ -2720,9 +2860,10 @@ export default function App() {
               ).map((prog, idx) => (
                 <motion.div
                   key={`${programFilter}-${prog.id}`}
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.35, delay: idx * 0.05, ease: 'easeOut' }}
+                  initial={{ opacity: 0, y: 20, scale: 0.982 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 0.12 }}
+                  transition={{ duration: 0.5, delay: idx === 0 ? 0 : 0.04, ease: [0.16, 1, 0.3, 1] }}
                   className={`luxury-card group p-7 sm:p-10 rounded-3xl bg-[#0f1522]/85 border flex flex-col md:flex-row gap-8 items-center transition-all duration-700 ${
                     activeWandId === prog.id
                       ? 'border-blue-300/60 shadow-[0_0_40px_rgba(96,165,250,0.22)]'
@@ -2895,10 +3036,10 @@ export default function App() {
             <div className="py-14 sm:py-18 px-4 sm:px-6 lg:px-8 max-w-6xl mx-auto space-y-12 sm:space-y-14">
               {/* Clear Overview Strip: Exklusive Show von FabsMagic */}
               <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: 0.45, ease: 'easeOut' }}
+                initial={{ opacity: 0, y: 18, scale: 0.982 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 0.12 }}
+                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
                 className="luxury-card p-7 sm:p-9 rounded-3xl bg-gradient-to-br from-[#12100c] via-[#0d1018] to-[#080a0f] border border-amber-400/50 shadow-[0_0_30px_rgba(253,230,138,0.2)] grid lg:grid-cols-12 gap-6 lg:gap-8 items-center"
               >
                 <div className="lg:col-span-6 space-y-2.5">
@@ -2948,10 +3089,10 @@ export default function App() {
                 ].map((photo, idx) => (
                   <motion.div
                     key={photo.alt}
-                    initial={{ opacity: 0, y: 16 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, amount: 0.15 }}
-                    transition={{ duration: 0.45, delay: idx * 0.06, ease: 'easeOut' }}
+                    initial={{ opacity: 0, y: 18, scale: 0.982 }}
+                    whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                    viewport={{ once: true, amount: 0.12 }}
+                    transition={{ duration: 0.5, delay: idx * 0.06, ease: [0.16, 1, 0.3, 1] }}
                     onClick={() => setSelectedImage(photo.src)}
                     className="luxury-card luxury-img-frame group relative rounded-3xl border border-amber-400/50 shadow-[0_0_30px_rgba(253,230,138,0.2)] hover:border-amber-200/60 bg-black cursor-pointer aspect-[16/10]"
                   >
@@ -3184,26 +3325,17 @@ export default function App() {
 
             {impressionSubTab === 'galerie' ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 animate-fadeIn">
-                {[
-                  '/assets/aistudio/Galerie_1_c6b2ba0e.jpg',
-                  '/assets/aistudio/Galerie_2_5a55b5ac.jpg',
-                  '/assets/aistudio/Galerie_3_e12e2453.jpg',
-                  '/assets/aistudio/Galerie_4_40e1da78.jpg',
-                  '/assets/aistudio/Galerie_5_710c946a.jpg',
-                  '/assets/aistudio/Galerie_6_09a71da1.jpg',
-                  '/assets/aistudio/Galerie_7_bb936caf.jpg',
-                  '/assets/aistudio/Gallerie_8_b19eeb8a.jpg',
-                ].map((src, idx) => (
+                {galleryImages.map((src, idx) => (
                   <motion.div
                     key={idx}
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    whileInView={{ opacity: 1, scale: 1 }}
+                    initial={{ opacity: 0, y: 16, scale: 0.96 }}
+                    whileInView={{ opacity: 1, y: 0, scale: 1 }}
                     viewport={{ once: true, amount: 0.1 }}
-                    transition={{ duration: 0.4, delay: idx * 0.05, ease: 'easeOut' }}
-                    onClick={() => setSelectedImage(src)}
+                    transition={{ duration: 0.45, delay: Math.min((idx % 4) * 0.05, 0.15), ease: [0.16, 1, 0.3, 1] }}
+                    onClick={() => handleOpenGalleryImage(src)}
                     className="luxury-card luxury-img-frame group relative rounded-2xl aspect-[4/3] cursor-pointer border border-slate-800 hover:border-blue-400/60 bg-slate-900"
                   >
-                    <img src={src} alt={`FabsMagic Zaubershow Impression ${idx + 1} – Zauberkünstler Fabian Stucky`} className="w-full h-full object-cover group-hover:scale-[1.04] transition duration-700" />
+                    <img src={src} alt={`FabsMagic Zaubershow Impression ${idx + 1} – Zauberkünstler Fabian Stucky`} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-[1.04] transition duration-700" />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-end justify-end p-3">
                       <span className="p-2 rounded-full bg-slate-950/75 border border-blue-400/35 text-blue-400/90 backdrop-blur-md shadow-lg">
                         <Eye className="w-4 h-4" />
@@ -3225,10 +3357,10 @@ export default function App() {
                   {videosList.map((vid, idx) => (
                     <motion.div
                       key={vid.id}
-                      initial={{ opacity: 0, y: 16 }}
-                      whileInView={{ opacity: 1, y: 0 }}
-                      viewport={{ once: true, amount: 0.15 }}
-                      transition={{ duration: 0.45, delay: idx * 0.06, ease: 'easeOut' }}
+                      initial={{ opacity: 0, y: 18, scale: 0.982 }}
+                      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                      viewport={{ once: true, amount: 0.12 }}
+                      transition={{ duration: 0.5, delay: (idx % 2) * 0.06, ease: [0.16, 1, 0.3, 1] }}
                       className="luxury-card group p-6 rounded-3xl bg-slate-900/90 border border-blue-500/30 hover:border-blue-400/60 space-y-4 flex flex-col justify-between"
                     >
                       <div className="aspect-video rounded-2xl overflow-hidden bg-black border border-slate-700/80 shadow-lg relative">
@@ -3540,10 +3672,10 @@ export default function App() {
               termineList.map((show, idx) => (
                 <motion.div
                   key={show.id}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.15 }}
-                  transition={{ duration: 0.4, delay: idx * 0.06, ease: 'easeOut' }}
+                  initial={{ opacity: 0, y: 18, scale: 0.982 }}
+                  whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                  viewport={{ once: true, amount: 0.12 }}
+                  transition={{ duration: 0.5, delay: Math.min(idx * 0.05, 0.2), ease: [0.16, 1, 0.3, 1] }}
                   onClick={() => setSelectedShowDetails(show)}
                   className="luxury-card p-6 sm:p-8 rounded-3xl bg-[#0f1522]/85 border border-white/[0.08] hover:border-blue-400/50 cursor-pointer group flex flex-col md:flex-row items-start md:items-center justify-between gap-6"
                 >
@@ -3667,7 +3799,7 @@ export default function App() {
         <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto_1fr] items-center gap-6">
             <div className="flex items-center justify-self-center lg:justify-self-start">
-              <MagicLogo onClick={() => setActiveTab('startseite')} className="h-8 sm:h-9" />
+              <MagicLogo onClick={() => setActiveTab('startseite')} className="h-10 sm:h-11" />
             </div>
 
             {/* Centered Auszeichnungen & Mitgliedschaften */}
@@ -4400,7 +4532,7 @@ export default function App() {
                 
                 <div className="grid sm:grid-cols-2 gap-4 max-h-[55vh] overflow-y-auto pr-2">
                   {[
-                    { label: 'Logo', src: '/assets/aistudio/FabsMagic_Logo_NEU_SCHWARZ-removebg-preview1_b113c59e.png' },
+                    { label: 'Logo', src: '/fabsmagic-logo-weihnachtsmuetze.png' },
                     { label: 'Startseite Hintergrund', src: customMenuImages.startseite || '/assets/aistudio/Bild_02.12.26_um_16.27_3f5d4d8b.jpeg' },
                     { label: 'Über FabsMagic Porträt', src: customMenuImages['ueber-mich'] || '/assets/aistudio/_ber_Mich_96ce5c5d.jpg' },
                     { label: 'Großillusionsshow 1', src: customMenuImages.grossillusionsshow || '/assets/aistudio/Gro_illusionsshow_1_24904569.jpg' },
@@ -4851,7 +4983,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Image Lightbox Modal */}
+      {/* Image Lightbox Modal with Arrow Navigation */}
       {selectedImage && (
         <div
           className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4 backdrop-blur-md"
@@ -4860,19 +4992,46 @@ export default function App() {
           <button 
             onClick={() => setSelectedImage(null)}
             aria-label="Vollbild schließen"
-            className="absolute top-6 right-6 p-3 rounded-full bg-slate-900/90 border border-white/15 text-blue-400 hover:bg-slate-800 hover:text-white transition cursor-pointer"
+            className="absolute top-6 right-6 z-20 p-3 rounded-full bg-slate-900/90 border border-white/15 text-blue-400 hover:bg-slate-800 hover:text-white transition cursor-pointer"
           >
             <X className="h-6 w-6" />
           </button>
-          <motion.img
+
+          {/* Left Arrow */}
+          <button
+            onClick={handlePrevImage}
+            aria-label="Vorheriges Bild"
+            className="absolute left-4 sm:left-8 z-20 p-3.5 sm:p-4 rounded-full bg-slate-900/85 border border-white/15 text-blue-400 hover:bg-slate-800 hover:text-white transition cursor-pointer shadow-2xl backdrop-blur-md"
+          >
+            <ChevronRight className="h-6 w-6 rotate-180" />
+          </button>
+
+          {/* Right Arrow */}
+          <button
+            onClick={handleNextImage}
+            aria-label="Nächstes Bild"
+            className="absolute right-4 sm:right-8 z-20 p-3.5 sm:p-4 rounded-full bg-slate-900/85 border border-white/15 text-blue-400 hover:bg-slate-800 hover:text-white transition cursor-pointer shadow-2xl backdrop-blur-md"
+          >
+            <ChevronRight className="h-6 w-6" />
+          </button>
+
+          <motion.div
+            key={selectedImage}
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            src={selectedImage}
-            alt="Vollbildansicht"
             onClick={(e) => e.stopPropagation()}
-            className="max-w-full max-h-[85vh] rounded-2xl border border-blue-400/30 object-contain shadow-2xl"
-          />
+            className="relative max-w-[90vw] max-h-[85vh] flex flex-col items-center"
+          >
+            <img
+              src={selectedImage}
+              alt="Vollbildansicht Galerie"
+              className="max-w-full max-h-[80vh] rounded-2xl border border-blue-400/30 object-contain shadow-2xl"
+            />
+            <div className="mt-3 text-xs text-slate-400 tracking-wider font-medium tabular-nums">
+              Bild {lightboxIndex + 1} von {galleryImages.length}
+            </div>
+          </motion.div>
         </div>
       )}
 
